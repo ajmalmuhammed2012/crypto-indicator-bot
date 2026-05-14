@@ -115,6 +115,11 @@ cryptobot/
 ├── scanner/
 │   ├── market_scanner.py
 │   ├── async_fetcher.py
+│   ├── profiles.py
+│
+├── dashboard/
+│   ├── app.py
+│   ├── static/
 │
 ├── indicators/
 │   ├── ema.py
@@ -126,14 +131,14 @@ cryptobot/
 │   ├── market_regime.py
 │   ├── duplicate_filter.py
 │
-├── telegram/
+├── tg/
 │   ├── telegram_sender.py
 │
 ├── config/
 │   ├── settings.py
 │
 ├── cache/
-│   ├── signals.json
+│   ├── message_ids.json
 │
 ├── logs/
 │
@@ -150,11 +155,9 @@ Python 3.12+
 - aiohttp
 - asyncio
 - pandas
-- pandas-ta
-- numpy
-- ccxt
+- ta
 - python-telegram-bot
-- loguru
+- python-dotenv
 
 ---
 
@@ -167,9 +170,8 @@ Conditions:
 - EMA50 > EMA200
 - Supertrend bullish
 - Fresh MACD bullish crossover
-- MACD histogram expanding
-- Volume above average
-- ATR above threshold
+- RSI above profile floor
+- ATR/close above profile threshold
 - Market trending
 
 ---
@@ -180,10 +182,9 @@ Conditions:
 - Price < EMA200
 - EMA50 < EMA200
 - Supertrend bearish
-- Fresh MACD bearish crossover
-- MACD histogram weakening
-- Volume above average
-- ATR above threshold
+- MACD bearish momentum
+- RSI inside profile band
+- ATR/close above profile threshold
 - Market trending
 
 ---
@@ -196,9 +197,11 @@ Conditions:
 - Sentiment analysis
 
 ## Dashboard
-- FastAPI backend
-- React frontend
-- Live signal monitoring
+- aiohttp backend
+- Static HTML/CSS/canvas frontend
+- High / Medium / Low scan profiles
+- Binance chart navigation
+- Manual Telegram send after review
 
 ## Backtesting
 - Historical testing

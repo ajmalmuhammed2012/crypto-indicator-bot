@@ -12,8 +12,6 @@ Example:
         tickers = await fetch_json(session, "/fapi/v1/ticker/24hr")
         # tickers is a list of dicts; each dict has "symbol", "quoteVolume", etc.
 """
-import aiohttp
-
 BASE_URL = "https://fapi.binance.com"
 
 

@@ -8,15 +8,17 @@ Pipeline per scheduled run (see main.py):
     4. Split into longs/shorts, cap each list at TOP_SIGNALS, send two Telegram messages.
 
 LONG (latest bar):
-    - ATR/close > ATR_RATIO_LONG
+    - ATR/close > profile ATR floor
     - close > ema200, ema50 > ema200, macd_cross_up, supertrend_direction == 1
+    - RSI > profile LONG floor
+    - Optional bullish candle and EMA/ATR distance checks by profile
 
-SHORT (latest bar; stricter than a naive mirror):
-    - ATR/close > ATR_RATIO_SHORT (higher than long — need real range to fade chop)
+SHORT (latest bar):
+    - ATR/close > profile ATR floor
     - close < ema50 and ema50 < ema200 (price below both averages)
     - supertrend_direction == -1
-    - RSI in (SHORT_RSI_MIN, SHORT_RSI_MAX) — avoids extreme oversold bounces
-    - Optional bearish candle (close < open) when SHORT_REQUIRE_BEARISH_CANDLE
+    - RSI inside the profile SHORT band — avoids extreme oversold bounces
+    - Optional bearish candle and EMA/ATR distance checks by profile
     - MACD bearish: line under signal, negative histogram, and either a fresh cross down
       or histogram still falling vs previous bar (momentum, not a one-off glitch)
 
@@ -33,16 +35,12 @@ from indicators.atr import add_atr
 from indicators.supertrend import add_supertrend
 from indicators.rsi import add_rsi
 from filters.market_regime import is_trending_market
-from tg.telegram_sender import send_signal_messages
+from scanner.profiles import get_profile
 from config.settings import (
     INTERVAL,
     CANDLE_LIMIT,
     TOP_PAIRS,
     TOP_SIGNALS,
-    ATR_RATIO_SHORT,
-    SHORT_RSI_MIN,
-    SHORT_RSI_MAX,
-    SHORT_REQUIRE_BEARISH_CANDLE,
 )
 
 
@@ -56,6 +54,101 @@ def _short_macd_confirmed(latest, prev):
         latest["macd_cross_down"]
         or latest["histogram"] < prev["histogram"]
     )
+
+
+def add_strategy_indicators(df):
+    """
+    Apply the exact indicator stack used by both Telegram scans and the dashboard.
+
+    Indicator values:
+        EMA 50/200, MACD 12/26/9, ATR 14, Supertrend multiplier 3, RSI 14.
+    """
+    df = add_ema(df)
+    df = add_macd(df)
+    df = add_atr(df)
+    df = add_supertrend(df)
+    df = add_rsi(df)
+    return df
+
+
+def classify_signal(df, profile=None):
+    """
+    Return LONG/SHORT/None for the latest candle using the scanner's real rules.
+
+    The dashboard can pass a scan profile to tighten or loosen stock/coin selection.
+    When no profile is supplied, this uses the medium profile, which mirrors the
+    notification rules configured in config/settings.py.
+    """
+    profile = profile or get_profile("medium")
+    latest = df.iloc[-1]
+    prev = df.iloc[-2]
+
+    if pd.isna(latest["rsi"]):
+        return None
+
+    if (
+        is_trending_market(df, profile.atr_ratio_long)
+        and latest["close"] > latest["ema200"]
+        and latest["ema50"] > latest["ema200"]
+        and latest["macd_cross_up"]
+        and latest["supertrend_direction"] == 1
+        and latest["rsi"] > profile.long_rsi_min
+        and (not profile.long_require_bullish_candle or latest["close"] > latest["open"])
+        and ((latest["close"] - latest["ema200"]) / max(latest["atr"], 1e-12) >= profile.min_ema_atr_distance)
+    ):
+        return "LONG"
+
+    if (
+        is_trending_market(df, profile.atr_ratio_short)
+        and latest["close"] < latest["ema50"]
+        and latest["ema50"] < latest["ema200"]
+        and latest["supertrend_direction"] == -1
+        and profile.short_rsi_min < latest["rsi"] < profile.short_rsi_max
+        and (not profile.short_require_bearish_candle or latest["close"] < latest["open"])
+        and ((latest["ema200"] - latest["close"]) / max(latest["atr"], 1e-12) >= profile.min_ema_atr_distance)
+        and (not profile.require_short_cross_down or latest["macd_cross_down"])
+        and _short_macd_confirmed(latest, prev)
+    ):
+        return "SHORT"
+
+    return None
+
+
+def build_signal(symbol, signal, latest):
+    """
+    Create the same signal dict shape sent to Telegram.
+
+    SHORT rows keep _score for ranking until the final Telegram/dashboard selection.
+    """
+    out = {
+        "pair": symbol,
+        "signal": signal,
+        "price": round(latest["close"], 4),
+    }
+    if signal == "SHORT":
+        atr = max(float(latest["atr"]), 1e-12)
+        out["_score"] = float((latest["ema200"] - latest["close"]) / atr)
+    return out
+
+
+def select_top_signals(signals):
+    """
+    Split analyzed rows into final LONG/SHORT lists for dashboard and Telegram.
+
+    LONG rows keep exchange-volume order from the scan. SHORT rows are ranked by their
+    distance below EMA200 in ATR units, which favors cleaner downside trend separation.
+    """
+    longs = [row for row in signals if row["signal"] == "LONG"][:TOP_SIGNALS]
+
+    shorts_raw = [row for row in signals if row["signal"] == "SHORT"]
+    shorts_raw.sort(key=lambda row: row.get("_score", 0.0), reverse=True)
+    shorts = []
+    for row in shorts_raw[:TOP_SIGNALS]:
+        row = dict(row)
+        row.pop("_score", None)
+        shorts.append(row)
+
+    return longs, shorts
 
 
 async def get_top_pairs(session):
@@ -85,7 +178,7 @@ async def get_top_pairs(session):
     return [x["symbol"] for x in pairs[:TOP_PAIRS]]
 
 
-async def fetch_klines(session, symbol):
+async def fetch_klines(session, symbol, interval=None):
     """
     Download recent OHLCV for one symbol and return a typed DataFrame.
 
@@ -94,12 +187,13 @@ async def fetch_klines(session, symbol):
     Args:
         session: aiohttp session.
         symbol:  e.g. "BNBUSDT"
+        interval: Binance kline interval string, e.g. "15m".
 
     Returns:
         Tuple (symbol, df) where df has at least open, high, low, close, volume floats.
 
     Example:
-        symbol, df = await fetch_klines(session, "BTCUSDT")
+        symbol, df = await fetch_klines(session, "BTCUSDT", interval="5m")
         # df["close"].iloc[-1] is the latest close in the requested interval
     """
     data = await fetch_json(
@@ -107,7 +201,7 @@ async def fetch_klines(session, symbol):
         "/fapi/v1/klines",
         {
             "symbol": symbol,
-            "interval": INTERVAL,
+            "interval": interval or INTERVAL,
             "limit": CANDLE_LIMIT
         }
     )
@@ -143,50 +237,12 @@ async def analyze_symbol(session, symbol):
     try:
         symbol, df = await fetch_klines(session, symbol)
 
-        df = add_ema(df)
-        df = add_macd(df)
-        df = add_atr(df)
-        df = add_supertrend(df)
-        df = add_rsi(df)
-
+        df = add_strategy_indicators(df)
         latest = df.iloc[-1]
-        prev = df.iloc[-2]
-
-        if pd.isna(latest["rsi"]):
-            return None
-
-        signal = None
-
-        if (
-            is_trending_market(df)
-            and latest["close"] > latest["ema200"]
-            and latest["ema50"] > latest["ema200"]
-            and latest["macd_cross_up"]
-            and latest["supertrend_direction"] == 1
-        ):
-            signal = "LONG"
-
-        elif (
-            is_trending_market(df, ATR_RATIO_SHORT)
-            and latest["close"] < latest["ema50"]
-            and latest["ema50"] < latest["ema200"]
-            and latest["supertrend_direction"] == -1
-            and SHORT_RSI_MIN < latest["rsi"] < SHORT_RSI_MAX
-            and (not SHORT_REQUIRE_BEARISH_CANDLE or latest["close"] < latest["open"])
-            and _short_macd_confirmed(latest, prev)
-        ):
-            signal = "SHORT"
+        signal = classify_signal(df)
 
         if signal:
-            out = {
-                "pair": symbol,
-                "signal": signal,
-                "price": round(latest["close"], 4),
-            }
-            if signal == "SHORT":
-                atr = max(float(latest["atr"]), 1e-12)
-                out["_score"] = float((latest["ema200"] - latest["close"]) / atr)
-            return out
+            return build_signal(symbol, signal, latest)
 
     except Exception as e:
         print(f"{symbol}: {e}")
@@ -214,15 +270,11 @@ async def run_scanner():
 
         signals = [x for x in results if x]
 
-        longs = [x for x in signals if x["signal"] == "LONG"][:TOP_SIGNALS]
+        longs, shorts = select_top_signals(signals)
 
-        shorts_raw = [x for x in signals if x["signal"] == "SHORT"]
-        shorts_raw.sort(key=lambda x: x.get("_score", 0.0), reverse=True)
-        shorts = []
-        for row in shorts_raw[:TOP_SIGNALS]:
-            row = dict(row)
-            row.pop("_score", None)
-            shorts.append(row)
+        # Telegram stays as the delivery layer for the CLI scanner. Importing it here
+        # keeps dashboard-only usage from needing Telegram credentials until alerts send.
+        from tg.telegram_sender import send_signal_messages
 
         await send_signal_messages(longs, shorts)
 

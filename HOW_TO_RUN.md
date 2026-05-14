@@ -72,6 +72,39 @@ python main.py
 
 You should see **`Scan complete.`** in the terminal when Binance requests and Telegram sends succeed. Check your Telegram chat for the long/short messages.
 
+## 6. Run the visual dashboard
+
+The dashboard opens without scanning immediately. Pick a projection level, click
+**Run Scan**, review the selected LONG/SHORT symbols on the chart, then click
+**Send Alerts** only if you want those reviewed results posted to Telegram.
+
+```bash
+python -m dashboard.app
+```
+
+Then open:
+
+```text
+http://127.0.0.1:8080
+```
+
+Projected candles are a visual continuation based on the active setup's ATR, Supertrend
+direction, MACD histogram, and recent drift. They are dimmed on the chart so they remain
+visually separate from real Binance candles.
+
+Each loaded chart also includes a **Binance chart** link for the active symbol.
+
+Projection levels:
+
+- `High` — strict selection for fewer, cleaner trades: stronger ATR regime, tighter RSI
+  bands, candle confirmation, and extra EMA/ATR trend separation.
+- `Medium` — balanced selection that mirrors the configured notification strategy.
+- `Low` — exploratory selection with looser filters for more early or weaker setups.
+
+The indicator calculation windows do not change between projection levels: EMA 50/200,
+MACD 12/26/9, ATR 14, Supertrend 3x, and RSI 14 stay fixed. High/Medium/Low changes the
+filters around those indicator values and the visual projection pace.
+
 ### Scheduling repeated runs
 
 `main.py` does **not** loop by itself. To scan every N minutes, use **cron**, **systemd timers**, **launchd**, or a small host-side scheduler that runs `python main.py` repeatedly.
@@ -82,7 +115,7 @@ Example **cron** (every 15 minutes; adjust paths):
 */15 * * * * cd /path/to/Crypto\ Indicator\ Bot && /path/to/venv/bin/python main.py >> /path/to/logs/scanner.log 2>&1
 ```
 
-## 6. Troubleshooting
+## 7. Troubleshooting
 
 | Symptom | What to check |
 |--------|----------------|
@@ -99,6 +132,6 @@ Scanner knobs live in **`config/settings.py`** (not in `.env` by default), for e
 - `INTERVAL` — kline timeframe (default `15m`).
 - `CANDLE_LIMIT` — number of candles per symbol (default `250`).
 - `TOP_PAIRS` — how many top-volume USDT pairs to scan.
-- `TOP_SIGNALS` — max long and max short rows shown in Telegram.
+- `TOP_SIGNALS` — max long and max short rows shown in the dashboard and Telegram.
 
 After edits, run `python main.py` again to pick up changes.

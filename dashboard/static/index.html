@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Crypto Indicator Dashboard</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>Signal Projection</h1>
+      <p id="settingsText">Loading scanner setup...</p>
+    </div>
+    <div class="actions" aria-label="Scanner controls">
+      <div class="profile-field" aria-label="Projection strictness">
+        <span>Projection</span>
+        <div class="profile-segment" id="profileSelect">
+          <button class="profile-option" data-profile="high" type="button">High</button>
+          <button class="profile-option active" data-profile="medium" type="button">Medium</button>
+          <button class="profile-option" data-profile="low" type="button">Low</button>
+        </div>
+      </div>
+      <div class="control-field" aria-label="Interval selection">
+        <span>Interval</span>
+        <select id="intervalSelect"></select>
+      </div>
+      <div class="toggle-field" aria-label="Auto refresh and send controls">
+        <label class="checkbox-label"><input id="autoRefreshToggle" type="checkbox">Auto refresh</label>
+        <label class="checkbox-label"><input id="autoSendToggle" type="checkbox">Auto send</label>
+      </div>
+      <div class="refresh-field" aria-label="Next refresh countdown">
+        <span id="refreshCountdown" class="refresh-countdown hidden">Next refresh in 00:00</span>
+      </div>
+      <div class="action-buttons">
+        <button id="scanBtn" class="primary-action" type="button">Run Scan</button>
+        <button id="sendBtn" type="button" disabled>Send Alerts</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <div class="group-head">
+        <span>Scanner Signals</span>
+        <span id="scanState">Idle</span>
+      </div>
+      <div class="tabs" role="tablist" aria-label="Signal side">
+        <button class="tab active" data-side="all" type="button">All</button>
+        <button class="tab" data-side="longs" type="button">Long</button>
+        <button class="tab" data-side="shorts" type="button">Short</button>
+      </div>
+      <div id="signalList" class="signal-list"></div>
+    </aside>
+
+    <section class="workspace">
+      <div class="chart-head">
+        <div>
+          <div class="eyebrow" id="chartSignal">Awaiting selection</div>
+          <div class="title-line">
+            <h2 id="chartTitle">Choose projection and run scan</h2>
+            <a id="binanceLink" class="chart-link hidden" href="#" target="_blank" rel="noreferrer">Binance chart</a>
+          </div>
+        </div>
+        <div class="stats" id="stats"></div>
+      </div>
+
+      <div class="chart-shell">
+        <canvas id="priceCanvas" width="1440" height="720"></canvas>
+        <canvas id="indicatorCanvas" width="1440" height="220"></canvas>
+      </div>
+
+      <div class="legend">
+        <span><i class="swatch up"></i> Bull candle</span>
+        <span><i class="swatch down"></i> Bear candle</span>
+        <span><i class="swatch future"></i> Projected candles</span>
+        <span><i class="line ema50"></i> EMA 50</span>
+        <span><i class="line ema200"></i> EMA 200</span>
+        <span><i class="line supertrend"></i> Supertrend</span>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
