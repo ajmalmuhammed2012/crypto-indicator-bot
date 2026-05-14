@@ -1,0 +1,20 @@
+@startuml c4-context-crypto-indicator-bot
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Context.puml
+
+LAYOUT_WITH_LEGEND()
+
+title System Context — Crypto Indicator Bot
+
+Person(trader, "Trader / Operator", "Reviews futures scan alerts delivered to a Telegram chat.")
+
+System(bot, "Crypto Indicator Bot", "Python service that scans Binance USDT-M perpetual markets on a schedule, scores symbols with technical indicators, and posts LONG/SHORT summaries to Telegram.")
+
+System_Ext(binance, "Binance USDT-M Futures", "Public REST API (fapi.binance.com) for 24h tickers and OHLCV klines.")
+System_Ext(telegram, "Telegram", "Bot API for sending and deleting messages in a configured chat.")
+
+Rel(trader, telegram, "Reads notifications", "Telegram client")
+Rel(bot, binance, "Fetches market data", "HTTPS / JSON")
+Rel(bot, telegram, "Delivers alerts & manages prior messages", "HTTPS / Bot API")
+
+SHOW_LEGEND()
+@enduml

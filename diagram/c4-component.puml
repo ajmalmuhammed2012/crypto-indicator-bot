@@ -1,0 +1,37 @@
+@startuml c4-component-crypto-indicator-bot
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+LAYOUT_WITH_LEGEND()
+
+title Component — Crypto Indicator Bot (inside Python application)
+
+Person(trader, "Trader / Operator", "Consumes alerts in Telegram.")
+
+Container_Boundary(app, "Indicator application") {
+    Component(entry, "main", "Python", "Entry: asyncio.run(run_scanner).")
+    Component(scanner, "Market scanner", "Python async", "Top pairs by volume, fetch_klines, analyze_symbol, gather, split longs/shorts, invoke Telegram.")
+    Component(fetcher, "Async fetcher", "aiohttp", "Shared GET helper for Binance fapi base URL.")
+    Component(indicators, "Indicators", "pandas, ta", "EMA, MACD, ATR, Supertrend column builders.")
+    Component(regime, "Market regime filter", "Python", "is_trending_market — ATR/close threshold.")
+    Component(sender, "Telegram sender", "python-telegram-bot", "delete_old_messages, send_signal_messages, save_message_ids.")
+    Component(settings, "Settings", "python-dotenv", "TELEGRAM_*, INTERVAL, CANDLE_LIMIT, TOP_PAIRS, TOP_SIGNALS, etc.")
+}
+
+System_Ext(binance, "Binance USDT-M Futures", "REST")
+System_Ext(telegram, "Telegram Bot API", "HTTPS")
+System_Ext(cache, "Local filesystem", "cache/message_ids.json")
+
+Rel(trader, telegram, "Reads", "Telegram client")
+Rel(entry, scanner, "Starts scan", "asyncio")
+Rel(scanner, fetcher, "Uses", "fetch_json + session")
+Rel(scanner, indicators, "Uses", "add_ema, add_macd, add_atr, add_supertrend")
+Rel(scanner, regime, "Uses", "is_trending_market(df)")
+Rel(scanner, sender, "Uses", "send_signal_messages")
+Rel(scanner, settings, "Imports", "intervals and limits")
+Rel(sender, settings, "Imports", "token and chat id")
+Rel(sender, telegram, "Sends/deletes messages", "HTTPS")
+Rel(sender, cache, "JSON message id cache", "File I/O")
+Rel(fetcher, binance, "GET klines & 24h ticker", "HTTPS")
+
+SHOW_LEGEND()
+@enduml

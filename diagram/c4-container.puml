@@ -1,0 +1,24 @@
+@startuml c4-container-crypto-indicator-bot
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+
+LAYOUT_WITH_LEGEND()
+
+title Container — Crypto Indicator Bot
+
+Person(trader, "Trader / Operator", "Reads scan output in Telegram.")
+
+System_Boundary(sys, "Crypto Indicator Bot") {
+    Container(app, "Indicator application", "Python 3, asyncio, aiohttp, pandas, ta, python-telegram-bot", "Single process: discover liquid pairs, pull klines in parallel, compute indicators, apply LONG/SHORT rules, format and send two Telegram messages per run.")
+}
+
+System_Ext(binance, "Binance USDT-M Futures", "Public REST — tickers & klines.")
+System_Ext(telegram, "Telegram Bot API", "sendMessage, deleteMessage.")
+System_Ext(cache, "Local filesystem", "Persists cache/message_ids.json for message lifecycle.")
+
+Rel(trader, telegram, "Uses", "Any Telegram client")
+Rel(app, binance, "GET /fapi/v1/...", "HTTPS + JSON")
+Rel(app, telegram, "Bot token + chat id", "HTTPS + JSON")
+Rel(app, cache, "Read/write message id groups", "Local JSON file")
+
+SHOW_LEGEND()
+@enduml

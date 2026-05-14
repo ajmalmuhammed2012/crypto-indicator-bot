@@ -1,0 +1,11 @@
+aiohttp
+pandas
+numpy
+ta
+ccxt
+python-telegram-bot
+loguru
+pydantic
+python-dotenv
+orjson
+uvloop ; sys_platform != 'win32'
