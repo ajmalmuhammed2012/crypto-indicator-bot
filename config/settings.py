@@ -12,11 +12,12 @@ Scanner tuning (non-secret):
     TOP_PAIRS     — After sorting futures USDT pairs by 24h quote volume, take this many.
     TOP_SIGNALS   — Max LONG rows and max SHORT rows included in each Telegram message.
 
-Volatility / risk constants (available for future use or other modules):
-    ATR_THRESHOLD — Defined here for reference; the live regime filter in
-                    filters.market_regime currently compares atr/close to 0.001 inline.
-    RISK_REWARD   — Documented target ratio; Telegram copy in tg/telegram_sender uses
-                    fixed -1%/+2% style levels for display, not this constant directly.
+Volatility / risk:
+    ATR_RATIO_LONG / ATR_RATIO_SHORT — Used by filters.market_regime.is_trending_market
+        (SHORT uses a higher floor so shorts fire less often in dead chop).
+    SHORT_RSI_MIN / SHORT_RSI_MAX — RSI band for SHORT-only confirmation.
+    SHORT_REQUIRE_BEARISH_CANDLE — If True, last candle must be red (close < open).
+    ATR_THRESHOLD, RISK_REWARD — Reserved / Telegram display reference.
 
 Example .env keys (values are fake):
     TELEGRAM_TOKEN=123456:ABC-DEF...
@@ -37,3 +38,14 @@ TOP_SIGNALS = 5
 
 ATR_THRESHOLD = 0.0015
 RISK_REWARD = 2
+
+# Regime: ATR(14)/close — LONG uses looser floor; SHORT needs more range (fewer chop fades).
+ATR_RATIO_LONG = 0.001
+ATR_RATIO_SHORT = 0.00125
+
+# SHORT-only: RSI band avoids extreme oversold (violent bounces) and late overbought shorts.
+SHORT_RSI_MIN = 22.0
+SHORT_RSI_MAX = 46.0
+
+# If True, last candle must be bearish (close < open) for a SHORT signal.
+SHORT_REQUIRE_BEARISH_CANDLE = True

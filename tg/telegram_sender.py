@@ -183,11 +183,12 @@ async def send_signal_messages(longs, shorts):
         )
     short_message += (
         "Derived using:\n"
-        "• EMA trend confirmation\n"
-        "• Fresh MACD crossover\n"
+        "• EMA alignment (close below EMA50 & EMA200)\n"
+        "• MACD bearish momentum (histogram + cross / slope)\n"
         "• Supertrend direction\n"
-        "• ATR volatility filter\n"
-        "• Market regime validation\n"
+        "• Stricter ATR regime for shorts\n"
+        "• RSI band (avoid extreme oversold)\n"
+        "• Bearish candle confirmation\n"
     )
 
     long_msg = await bot.send_message(
